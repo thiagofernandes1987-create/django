@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 from migrations.test_base import OperationTestBase, OptimizerTestBase
 
@@ -369,6 +370,21 @@ class CreateExtensionTests(PostgreSQLTestCase):
                 )
         self.assertEqual(len(captured_queries), 1)
         self.assertIn("SELECT", captured_queries[0]["sql"])
+
+    def test_create_extension_skipped_on_non_postgresql(self):
+        operation = CreateExtension("tablefunc")
+        project_state = ProjectState()
+        new_state = project_state.clone()
+        with connection.schema_editor(atomic=False) as editor:
+            with mock.patch.object(editor.connection, "vendor", "sqlite"):
+                with CaptureQueriesContext(connection) as captured_queries:
+                    operation.database_forwards(
+                        self.app_label, editor, project_state, new_state
+                    )
+                    operation.database_backwards(
+                        self.app_label, editor, new_state, project_state
+                    )
+        self.assertEqual(len(captured_queries), 0)
 
 
 @unittest.skipUnless(connection.vendor == "postgresql", "PostgreSQL specific tests.")
